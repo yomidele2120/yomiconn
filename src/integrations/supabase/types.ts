@@ -65,39 +65,6 @@ export type Database = {
         }
         Relationships: []
       }
-      bridgenetic_events: {
-        Row: {
-          amount: number | null
-          created_at: string
-          event: string
-          id: string
-          payload: Json
-          processed: boolean
-          reference: string
-          user_id: string | null
-        }
-        Insert: {
-          amount?: number | null
-          created_at?: string
-          event: string
-          id?: string
-          payload: Json
-          processed?: boolean
-          reference: string
-          user_id?: string | null
-        }
-        Update: {
-          amount?: number | null
-          created_at?: string
-          event?: string
-          id?: string
-          payload?: Json
-          processed?: boolean
-          reference?: string
-          user_id?: string | null
-        }
-        Relationships: []
-      }
       cheapdatahub_webhook_events: {
         Row: {
           created_at: string
@@ -155,6 +122,48 @@ export type Database = {
         }
         Relationships: []
       }
+      funding_logs: {
+        Row: {
+          amount: number
+          bank: string | null
+          created_at: string
+          id: string
+          metadata: Json
+          paid_at: string | null
+          payment_channel: string | null
+          reference: string
+          status: string
+          transaction_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          amount: number
+          bank?: string | null
+          created_at?: string
+          id?: string
+          metadata?: Json
+          paid_at?: string | null
+          payment_channel?: string | null
+          reference: string
+          status?: string
+          transaction_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          amount?: number
+          bank?: string | null
+          created_at?: string
+          id?: string
+          metadata?: Json
+          paid_at?: string | null
+          payment_channel?: string | null
+          reference?: string
+          status?: string
+          transaction_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       payment_sessions: {
         Row: {
           amount: number
@@ -194,13 +203,41 @@ export type Database = {
         }
         Relationships: []
       }
+      paystack_webhook_events: {
+        Row: {
+          created_at: string
+          error: string | null
+          event: string
+          event_key: string
+          id: string
+          payload: Json
+          processed: boolean
+          reference: string | null
+        }
+        Insert: {
+          created_at?: string
+          error?: string | null
+          event: string
+          event_key: string
+          id?: string
+          payload?: Json
+          processed?: boolean
+          reference?: string | null
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          event?: string
+          event_key?: string
+          id?: string
+          payload?: Json
+          processed?: boolean
+          reference?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
-          bn_account_name: string | null
-          bn_account_number: string | null
-          bn_bank_name: string | null
-          bn_created_at: string | null
-          bn_va_id: string | null
           created_at: string
           email: string | null
           frozen_at: string | null
@@ -213,11 +250,6 @@ export type Database = {
           user_id: string
         }
         Insert: {
-          bn_account_name?: string | null
-          bn_account_number?: string | null
-          bn_bank_name?: string | null
-          bn_created_at?: string | null
-          bn_va_id?: string | null
           created_at?: string
           email?: string | null
           frozen_at?: string | null
@@ -230,11 +262,6 @@ export type Database = {
           user_id: string
         }
         Update: {
-          bn_account_name?: string | null
-          bn_account_number?: string | null
-          bn_bank_name?: string | null
-          bn_created_at?: string | null
-          bn_va_id?: string | null
           created_at?: string
           email?: string | null
           frozen_at?: string | null
@@ -440,6 +467,63 @@ export type Database = {
         }
         Relationships: []
       }
+      transfers: {
+        Row: {
+          account_name: string | null
+          account_number: string | null
+          amount: number
+          bank_code: string | null
+          bank_name: string | null
+          created_at: string
+          failure_reason: string | null
+          id: string
+          provider_response: Json
+          reason: string | null
+          recipient_code: string | null
+          reference: string
+          status: string
+          transfer_code: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          amount: number
+          bank_code?: string | null
+          bank_name?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          id?: string
+          provider_response?: Json
+          reason?: string | null
+          recipient_code?: string | null
+          reference: string
+          status?: string
+          transfer_code?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_name?: string | null
+          account_number?: string | null
+          amount?: number
+          bank_code?: string | null
+          bank_name?: string | null
+          created_at?: string
+          failure_reason?: string | null
+          id?: string
+          provider_response?: Json
+          reason?: string | null
+          recipient_code?: string | null
+          reference?: string
+          status?: string
+          transfer_code?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -454,6 +538,57 @@ export type Database = {
         Update: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      virtual_accounts: {
+        Row: {
+          account_name: string
+          account_number: string
+          assigned_bank: string | null
+          bank_name: string
+          created_at: string
+          customer_code: string | null
+          customer_id: string | null
+          dedicated_account_id: string | null
+          id: string
+          metadata: Json
+          provider: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_name: string
+          account_number: string
+          assigned_bank?: string | null
+          bank_name: string
+          created_at?: string
+          customer_code?: string | null
+          customer_id?: string | null
+          dedicated_account_id?: string | null
+          id?: string
+          metadata?: Json
+          provider?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_name?: string
+          account_number?: string
+          assigned_bank?: string | null
+          bank_name?: string
+          created_at?: string
+          customer_code?: string | null
+          customer_id?: string | null
+          dedicated_account_id?: string | null
+          id?: string
+          metadata?: Json
+          provider?: string
+          status?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -605,6 +740,10 @@ export type Database = {
         Args: { p_amount: number; p_reference: string; p_user_id: string }
         Returns: Json
       }
+      debit_wallet_for_transfer: {
+        Args: { p_amount: number; p_reference: string; p_user_id: string }
+        Returns: Json
+      }
       deduct_wallet: {
         Args: { p_amount: number; p_reference: string; p_user_id: string }
         Returns: Json
@@ -626,6 +765,10 @@ export type Database = {
       refund_wallet: {
         Args: { p_amount: number; p_reference: string; p_user_id: string }
         Returns: undefined
+      }
+      reverse_transfer: {
+        Args: { p_reason: string; p_reference: string }
+        Returns: Json
       }
       run_wallet_reconciliation: { Args: never; Returns: Json }
       settle_service_transaction_failure: {
