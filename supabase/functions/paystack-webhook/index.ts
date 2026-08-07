@@ -1,100 +1,166 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyPaystackSignature, paystack } from "../_shared/paystack.ts";
 
-serve(async (req) => {
+type Json = Record<string, any>;
+
+Deno.serve(async (req) => {
+  const raw = await req.text();
+  const signature = req.headers.get("x-paystack-signature");
+
+  if (!(await verifyPaystackSignature(raw, signature))) {
+    console.error("paystack-webhook: invalid signature");
+    return new Response("Invalid signature", { status: 401 });
+  }
+
+  let event: Json;
+  try { event = JSON.parse(raw); } catch { return new Response("Invalid JSON", { status: 400 }); }
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const type: string = event?.event || "unknown";
+  const data: Json = event?.data || {};
+  const reference: string = data?.reference || String(data?.id || `ps-${Date.now()}`);
+  const eventKey = `${type}:${data?.id ?? reference}`;
+
+  // Idempotency guard — unique event_key means a replay is a no-op
+  const { error: dupErr } = await admin.from("paystack_webhook_events").insert({
+    event: type, event_key: eventKey, reference, payload: event,
+  });
+  if (dupErr) {
+    console.log("paystack-webhook: duplicate/ignored event", eventKey, dupErr.message);
+    return new Response("OK", { status: 200 });
+  }
+
+  const markProcessed = async (error?: string) => {
+    await admin.from("paystack_webhook_events")
+      .update({ processed: !error, error: error ?? null }).eq("event_key", eventKey);
+  };
+
   try {
-    const PAYSTACK_SECRET_KEY = Deno.env.get('PAYSTACK_SECRET_KEY');
-    if (!PAYSTACK_SECRET_KEY) throw new Error('PAYSTACK_SECRET_KEY is not configured');
+    if (type === "charge.success") {
+      // Verify with Paystack before crediting anything
+      const verify = await paystack<Json>(`/transaction/verify/${encodeURIComponent(reference)}`);
+      if (!verify.ok || verify.data?.status !== "success") {
+        await markProcessed("verification failed");
+        return new Response("Verification failed", { status: 200 });
+      }
+      const verified = verify.data as Json;
+      const channel: string = verified.channel || data.channel || "";
+      const paidAt: string | null = verified.paid_at || verified.paidAt || null;
 
-    const body = await req.text();
-    const signature = req.headers.get('x-paystack-signature');
+      if (channel === "dedicated_nuban") {
+        // Bank transfer into the user's dedicated virtual account
+        const receiverAccount = verified?.metadata?.receiver_account_number
+          || verified?.authorization?.receiver_bank_account_number
+          || data?.authorization?.receiver_bank_account_number;
+        const customerCode = verified?.customer?.customer_code;
 
-    // Verify webhook signature
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw", encoder.encode(PAYSTACK_SECRET_KEY),
-      { name: "HMAC", hash: "SHA-512" }, false, ["sign"]
-    );
-    const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
-    const hash = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
-    if (hash !== signature) {
-      console.error('Invalid webhook signature');
-      return new Response('Invalid signature', { status: 401 });
-    }
+        let userId: string | null = null;
+        if (customerCode) {
+          const { data: va } = await admin.from("virtual_accounts")
+            .select("user_id").eq("customer_code", customerCode).maybeSingle();
+          userId = va?.user_id ?? null;
+        }
+        if (!userId && receiverAccount) {
+          const { data: va } = await admin.from("virtual_accounts")
+            .select("user_id").eq("account_number", String(receiverAccount)).maybeSingle();
+          userId = va?.user_id ?? null;
+        }
 
-    const event = JSON.parse(body);
+        const amount = Number(verified.amount || 0) / 100;
+        if (!userId || !amount) {
+          console.warn("dedicated_nuban deposit unmatched", { customerCode, receiverAccount, amount });
+          await markProcessed("no matching virtual account");
+          return new Response("OK", { status: 200 });
+        }
 
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    );
+        const { data: credit, error: cErr } = await admin.rpc("credit_wallet_safe", {
+          p_user_id: userId, p_amount: amount, p_reference: reference,
+        });
+        if (cErr) throw cErr;
 
-    // Log webhook
-    await supabaseAdmin.from('webhook_logs').insert({
-      source: 'paystack',
-      event_type: event.event,
-      payload: event,
-    });
+        await admin.from("funding_logs").upsert({
+          user_id: userId, amount, reference,
+          transaction_id: String(verified.id ?? ""),
+          payment_channel: channel,
+          bank: verified?.authorization?.sender_bank || verified?.authorization?.bank || null,
+          status: "success", paid_at: paidAt, metadata: verified,
+        }, { onConflict: "reference" });
 
-    if (event.event === 'charge.success') {
-      const { reference } = event.data;
-
-      // Verify with Paystack
-      const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
-        headers: { 'Authorization': `Bearer ${PAYSTACK_SECRET_KEY}` },
-      });
-      const verifyData = await verifyRes.json();
-
-      if (!verifyRes.ok || verifyData.data?.status !== 'success') {
-        console.error('Payment verification failed:', verifyData);
-        return new Response('Verification failed', { status: 400 });
+        console.log("VA deposit credited", reference, amount, (credit as Json)?.status);
+        await markProcessed();
+        return new Response("OK", { status: 200 });
       }
 
-      // Find payment session by reference
-      const { data: session } = await supabaseAdmin
-        .from('payment_sessions')
-        .select('*')
-        .eq('reference', reference)
-        .single();
-
+      // Checkout funding (hosted Paystack page)
+      const { data: session } = await admin.from("payment_sessions")
+        .select("*").eq("reference", reference).maybeSingle();
       if (!session) {
-        console.error('Payment session not found for reference:', reference);
-        return new Response('Session not found', { status: 404 });
+        await markProcessed("no payment session");
+        return new Response("OK", { status: 200 });
+      }
+      if (session.status === "completed") {
+        await markProcessed();
+        return new Response("OK", { status: 200 });
       }
 
-      if (session.status === 'completed') {
-        console.log('Already processed:', reference);
-        return new Response('Already processed', { status: 200 });
-      }
-
-      const userId = session.user_id;
-      // CRITICAL: Use session.amount (the wallet credit amount), NOT the Paystack amount
-      // Paystack amount includes fees, session.amount is what the user should receive
-      const creditAmount = session.amount;
-
-      // Use safe credit function to prevent duplicates
-      const { data: creditResult } = await supabaseAdmin.rpc('credit_wallet_safe', {
-        p_user_id: userId,
-        p_amount: creditAmount,
-        p_reference: reference,
+      const creditAmount = Number(session.amount);
+      await admin.rpc("credit_wallet_safe", {
+        p_user_id: session.user_id, p_amount: creditAmount, p_reference: reference,
       });
+      await admin.from("payment_sessions").update({ status: "completed" }).eq("id", session.id);
+      await admin.from("funding_logs").upsert({
+        user_id: session.user_id, amount: creditAmount, reference,
+        transaction_id: String(verified.id ?? ""), payment_channel: channel || "checkout",
+        bank: verified?.authorization?.bank || null, status: "success", paid_at: paidAt, metadata: verified,
+      }, { onConflict: "reference" });
 
-      if (creditResult?.status === 'duplicate') {
-        console.log('Already credited, skipping:', reference);
-      }
-
-      // Update payment session
-      await supabaseAdmin
-        .from('payment_sessions')
-        .update({ status: 'completed' })
-        .eq('id', session.id);
-
-      console.log(`Webhook: credited ₦${creditAmount} for ref ${reference} (user ${userId})`);
+      console.log("Checkout funding credited", reference, creditAmount);
+      await markProcessed();
+      return new Response("OK", { status: 200 });
     }
 
-    return new Response('OK', { status: 200 });
-  } catch (error) {
-    console.error('Webhook error:', error);
-    return new Response('Server error', { status: 500 });
+    if (type === "dedicatedaccount.assign.success" || type === "dedicatedaccount.assign.failed") {
+      const customerCode = data?.customer?.customer_code;
+      const account = data?.dedicated_account;
+      if (type === "dedicatedaccount.assign.success" && customerCode && account?.account_number) {
+        await admin.from("virtual_accounts").update({
+          account_number: account.account_number,
+          account_name: account.account_name,
+          bank_name: account.bank?.name || "Paystack Partner Bank",
+          dedicated_account_id: String(account.id ?? ""),
+          status: "active", metadata: account,
+        }).eq("customer_code", customerCode);
+      }
+      await markProcessed();
+      return new Response("OK", { status: 200 });
+    }
+
+    if (type.startsWith("transfer.")) {
+      const { data: transfer } = await admin.from("transfers")
+        .select("*").eq("reference", reference).maybeSingle();
+      if (!transfer) {
+        await markProcessed("transfer not found");
+        return new Response("OK", { status: 200 });
+      }
+
+      if (type === "transfer.success") {
+        await admin.from("transfers").update({
+          status: "success", provider_response: data,
+        }).eq("id", transfer.id);
+      } else if (type === "transfer.failed" || type === "transfer.reversed") {
+        const reasonText = data?.reason || data?.message || "Transfer was not completed";
+        await admin.rpc("reverse_transfer", { p_reference: reference, p_reason: reasonText });
+        await admin.from("transfers").update({ provider_response: data }).eq("id", transfer.id);
+      }
+      await markProcessed();
+      return new Response("OK", { status: 200 });
+    }
+
+    await markProcessed();
+    return new Response("OK", { status: 200 });
+  } catch (e) {
+    console.error("paystack-webhook error", type, e);
+    await markProcessed((e as Error).message);
+    return new Response("Server error", { status: 500 });
   }
 });
