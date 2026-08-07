@@ -31,7 +31,7 @@ export default function WithdrawDialog({ open, onOpenChange, walletBalance }: Pr
     setStep("form"); setAccountName(""); setAccountNumber(""); setAmount(""); setBankCode("");
     (async () => {
       try {
-        const { data, error } = await supabase.functions.invoke("bridgenetic-banks", { body: {} });
+        const { data, error } = await supabase.functions.invoke("paystack-banks", { body: {} });
         if (error) throw error;
         if (data?.error) throw new Error(data.error);
         const list = ((data?.data || []) as Array<{ id?: string | number; name: string; code?: string; bank_code?: string }>).map((b) => ({ name: b.name, code: b.code || b.bank_code || "", id: b.id }));
@@ -46,7 +46,7 @@ export default function WithdrawDialog({ open, onOpenChange, walletBalance }: Pr
       (async () => {
         setResolving(true);
         try {
-          const { data, error } = await supabase.functions.invoke("bridgenetic-resolve-account", {
+          const { data, error } = await supabase.functions.invoke("paystack-resolve-account", {
             body: { account_number: accountNumber, bank_code: bankCode },
           });
           if (error) throw error;
@@ -66,7 +66,7 @@ export default function WithdrawDialog({ open, onOpenChange, walletBalance }: Pr
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.functions.invoke("bridgenetic-withdraw", {
+      const { data, error } = await supabase.functions.invoke("paystack-transfer", {
         body: { amount: num, bank_code: bankCode, bank_name: bank?.name, account_number: accountNumber, account_name: accountName },
       });
       if (error) throw error;

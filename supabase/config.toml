@@ -9,8 +9,9 @@ verify_jwt = false
 [functions.cheapdatahub-webhook]
 verify_jwt = false
 
-[functions.bridgenetic-webhook]
-verify_jwt = false
 
 [functions.get-cheapest-bundles]
+verify_jwt = false
+
+[functions.paystack-banks]
 verify_jwt = false
