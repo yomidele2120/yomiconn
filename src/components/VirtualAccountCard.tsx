@@ -20,31 +20,33 @@ export default function VirtualAccountCard() {
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const fetchProfile = async () => {
+  const fetchAccount = async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setLoading(false); return; }
     const { data } = await supabase
-      .from("profiles")
-      .select("bn_account_number, bn_account_name, bn_bank_name")
+      .from("virtual_accounts")
+      .select("account_number, account_name, bank_name")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (data?.bn_account_number) {
+    if (data?.account_number) {
       setVa({
-        account_number: data.bn_account_number,
-        account_name: data.bn_account_name || "",
-        bank_name: data.bn_bank_name || "",
+        account_number: data.account_number,
+        account_name: data.account_name || "",
+        bank_name: data.bank_name || "",
       });
+    } else {
+      setVa(null);
     }
     setLoading(false);
   };
 
-  useEffect(() => { fetchProfile(); }, []);
+  useEffect(() => { fetchAccount(); }, []);
 
   const generate = async () => {
     setCreating(true);
     try {
-      const { data, error } = await supabase.functions.invoke("bridgenetic-create-va", { body: {} });
+      const { data, error } = await supabase.functions.invoke("paystack-create-va", { body: {} });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       const d = data?.data;
@@ -101,7 +103,7 @@ export default function VirtualAccountCard() {
           <Building2 className="w-4 h-4 text-primary" />
           <span className="label-eyebrow">My Virtual Account</span>
         </div>
-        <button onClick={fetchProfile} className="w-7 h-7 rounded-full hover:bg-surface-hover flex items-center justify-center transition">
+        <button onClick={fetchAccount} className="w-7 h-7 rounded-full hover:bg-surface-hover flex items-center justify-center transition">
           <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
         </button>
       </div>
