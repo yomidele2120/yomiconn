@@ -19,6 +19,7 @@ export default function VirtualAccountCard() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const fetchAccount = async () => {
     setLoading(true);
@@ -45,19 +46,24 @@ export default function VirtualAccountCard() {
 
   const generate = async () => {
     setCreating(true);
+    setUnavailable(null);
     try {
       const { data, error } = await supabase.functions.invoke("paystack-create-va", { body: {} });
+      const message = (data as { error?: string } | null)?.error;
+      if (message) {
+        setUnavailable(message);
+        return;
+      }
       if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      const d = data?.data;
+      const d = (data as { data?: VA } | null)?.data;
       if (d?.account_number) {
         setVa({ account_number: d.account_number, account_name: d.account_name, bank_name: d.bank_name });
         toast.success("Virtual account created");
       } else {
-        toast.error("Unable to create account");
+        setUnavailable("Virtual accounts are not available yet. Please fund with the Fund Wallet option.");
       }
     } catch (e: unknown) {
-      toast.error(getErrorMessage(e, "Failed to create account"));
+      setUnavailable(getErrorMessage(e, "Failed to create account"));
     } finally {
       setCreating(false);
     }
@@ -87,11 +93,17 @@ export default function VirtualAccountCard() {
             <p className="text-xs text-muted-foreground mt-0.5">Get a dedicated account number to fund your wallet instantly.</p>
           </div>
         </div>
-        <button onClick={generate} disabled={creating}
-          className="mt-4 w-full h-11 rounded-[10px] bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50">
-          {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-          {creating ? "Generating..." : "Generate Account"}
-        </button>
+        {unavailable ? (
+          <p className="mt-4 text-xs text-muted-foreground leading-relaxed rounded-[10px] bg-muted/50 border border-border p-3">
+            {unavailable} In the meantime, use <span className="font-semibold text-foreground">Fund Wallet</span> to top up by card or transfer.
+          </p>
+        ) : (
+          <button onClick={generate} disabled={creating}
+            className="mt-4 w-full h-11 rounded-[10px] bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50">
+            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {creating ? "Generating..." : "Generate Account"}
+          </button>
+        )}
       </div>
     );
   }
