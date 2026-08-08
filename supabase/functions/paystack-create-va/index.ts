@@ -82,10 +82,16 @@ Deno.serve(async (req) => {
     }
 
     if (!account) {
-      const friendly = /not.*(available|enabled)|permission|activate/i.test(lastMessage)
-        ? "Dedicated accounts are not enabled on this Paystack business yet. Please request Dedicated NUBAN access from Paystack."
-        : lastMessage || "Could not create a virtual account right now";
-      return json({ error: friendly }, 400);
+      const isUnavailable = /not.*(available|enabled)|permission|activate/i.test(lastMessage);
+      if (isUnavailable) {
+        return json({
+          status: "unavailable",
+          available: false,
+          message: "Dedicated accounts are not enabled on this Paystack business yet. Please request Dedicated NUBAN access from Paystack.",
+        });
+      }
+
+      return json({ error: lastMessage || "Could not create a virtual account right now" }, 400);
     }
 
     const { data: saved, error: saveErr } = await admin.from("virtual_accounts").upsert({
