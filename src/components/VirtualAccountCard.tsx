@@ -19,6 +19,7 @@ export default function VirtualAccountCard() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
 
   const fetchAccount = async () => {
     setLoading(true);
@@ -45,19 +46,24 @@ export default function VirtualAccountCard() {
 
   const generate = async () => {
     setCreating(true);
+    setUnavailable(null);
     try {
       const { data, error } = await supabase.functions.invoke("paystack-create-va", { body: {} });
+      const message = (data as { error?: string } | null)?.error;
+      if (message) {
+        setUnavailable(message);
+        return;
+      }
       if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      const d = data?.data;
+      const d = (data as { data?: VA } | null)?.data;
       if (d?.account_number) {
         setVa({ account_number: d.account_number, account_name: d.account_name, bank_name: d.bank_name });
         toast.success("Virtual account created");
       } else {
-        toast.error("Unable to create account");
+        setUnavailable("Virtual accounts are not available yet. Please fund with the Fund Wallet option.");
       }
     } catch (e: unknown) {
-      toast.error(getErrorMessage(e, "Failed to create account"));
+      setUnavailable(getErrorMessage(e, "Failed to create account"));
     } finally {
       setCreating(false);
     }
