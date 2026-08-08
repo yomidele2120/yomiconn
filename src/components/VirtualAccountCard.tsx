@@ -49,7 +49,11 @@ export default function VirtualAccountCard() {
     setUnavailable(null);
     try {
       const { data, error } = await supabase.functions.invoke("paystack-create-va", { body: {} });
-      const response = data as { error?: string; message?: string; available?: boolean; data?: VA } | null;
+      const response = data as { error?: string; status?: string; message?: string; available?: boolean; data?: VA } | null;
+      if (response?.status === "pending") {
+        setUnavailable(response.message || "Your virtual account is being created. Refresh in a moment.");
+        return;
+      }
       if (response?.available === false) {
         setUnavailable(response.message || "Virtual accounts are not available yet. Please fund with the Fund Wallet option.");
         return;
@@ -67,6 +71,7 @@ export default function VirtualAccountCard() {
       } else {
         setUnavailable("Virtual accounts are not available yet. Please fund with the Fund Wallet option.");
       }
+
     } catch (e: unknown) {
       setUnavailable(getErrorMessage(e, "Failed to create account"));
     } finally {
