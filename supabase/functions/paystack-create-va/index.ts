@@ -53,7 +53,13 @@ Deno.serve(async (req) => {
     const firstName = parts[0] || "Yomiconnect";
     const lastName = parts.slice(1).join(" ") || "User";
     const email = profile?.email || user.email;
-    const phone = profile?.phone || undefined;
+    const rawPhone = String(profile?.phone || user.user_metadata?.phone || "").replace(/\s+/g, "");
+    if (!rawPhone || rawPhone.length < 10) {
+      return json({
+        error: "Paystack requires a phone number for virtual accounts. Please add your phone number in Profile, then try again.",
+      }, 400);
+    }
+    const phone = rawPhone;
     if (!email) return json({ error: "An email address is required to create a virtual account" }, 400);
 
     // 1. Reuse stored customer code, else find/create the Paystack customer
@@ -78,6 +84,13 @@ Deno.serve(async (req) => {
         customerId = String(created.data.id);
       }
     }
+
+    // Make sure Paystack has the customer's name + phone (required for DVA)
+    await paystack(`/customer/${encodeURIComponent(customerCode!)}`, {
+      method: "PUT",
+      body: { first_name: firstName, last_name: lastName, phone },
+    });
+
 
     // 2. If Paystack already holds a DVA for this customer, adopt it (no duplicates)
     let account: DedicatedAccount | null = null;
