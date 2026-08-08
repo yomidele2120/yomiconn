@@ -93,11 +93,17 @@ export default function VirtualAccountCard() {
             <p className="text-xs text-muted-foreground mt-0.5">Get a dedicated account number to fund your wallet instantly.</p>
           </div>
         </div>
-        <button onClick={generate} disabled={creating}
-          className="mt-4 w-full h-11 rounded-[10px] bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50">
-          {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-          {creating ? "Generating..." : "Generate Account"}
-        </button>
+        {unavailable ? (
+          <p className="mt-4 text-xs text-muted-foreground leading-relaxed rounded-[10px] bg-muted/50 border border-border p-3">
+            {unavailable} In the meantime, use <span className="font-semibold text-foreground">Fund Wallet</span> to top up by card or transfer.
+          </p>
+        ) : (
+          <button onClick={generate} disabled={creating}
+            className="mt-4 w-full h-11 rounded-[10px] bg-primary text-primary-foreground font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50">
+            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {creating ? "Generating..." : "Generate Account"}
+          </button>
+        )}
       </div>
     );
   }
