@@ -17,11 +17,8 @@ const providers = [
   { id: "4", name: "9mobile", color: "bg-foreground text-white" },
 ];
 
-const API_PROVIDERS = [
-  { key: "cheapdatahub", label: "Provider 1" },
-  { key: "elrufaidatalink", label: "Provider 2" },
-] as const;
-type ApiProviderKey = typeof API_PROVIDERS[number]["key"];
+const API_PROVIDER = "cheapdatahub";
+
 
 
 export default function AirtimePage() {
