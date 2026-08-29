@@ -219,7 +219,7 @@ const PROVIDERS: Record<string, ProviderConfig> = {
 };
 
 // Try the other configured provider when the chosen one rejects a purchase.
-const FALLBACK_ORDER = ['cheapdatahub', 'elrufaidatalink'];
+const FALLBACK_ORDER = ['cheapdatahub'];
 
 // ─── Main handler ───
 serve(async (req) => {
