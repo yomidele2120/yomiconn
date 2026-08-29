@@ -47,41 +47,44 @@ Deno.serve(async (req) => {
       const channel: string = verified.channel || data.channel || "";
       const paidAt: string | null = verified.paid_at || verified.paidAt || null;
 
-      if (channel === "dedicated_nuban") {
-        // Bank transfer into the user's dedicated virtual account
-        const receiverAccount = verified?.metadata?.receiver_account_number
-          || verified?.authorization?.receiver_bank_account_number
-          || data?.authorization?.receiver_bank_account_number;
-        const customerCode = verified?.customer?.customer_code;
+      // Resolve a dedicated virtual account owner (bank transfer funding)
+      const receiverAccount = verified?.metadata?.receiver_account_number
+        || verified?.authorization?.receiver_bank_account_number
+        || data?.authorization?.receiver_bank_account_number;
+      const customerCode = verified?.customer?.customer_code || data?.customer?.customer_code;
 
-        let userId: string | null = null;
-        if (customerCode) {
-          const { data: va } = await admin.from("virtual_accounts")
-            .select("user_id").eq("customer_code", customerCode).maybeSingle();
-          userId = va?.user_id ?? null;
-        }
-        if (!userId && receiverAccount) {
-          const { data: va } = await admin.from("virtual_accounts")
-            .select("user_id").eq("account_number", String(receiverAccount)).maybeSingle();
-          userId = va?.user_id ?? null;
-        }
+      let vaUserId: string | null = null;
+      if (customerCode) {
+        const { data: va } = await admin.from("virtual_accounts")
+          .select("user_id").eq("customer_code", customerCode).maybeSingle();
+        vaUserId = va?.user_id ?? null;
+      }
+      if (!vaUserId && receiverAccount) {
+        const { data: va } = await admin.from("virtual_accounts")
+          .select("user_id").eq("account_number", String(receiverAccount)).maybeSingle();
+        vaUserId = va?.user_id ?? null;
+      }
 
+      // Existing checkout session (hosted Paystack page) for this reference?
+      const { data: session } = await admin.from("payment_sessions")
+        .select("*").eq("reference", reference).maybeSingle();
+
+      if (!session && vaUserId) {
         const amount = Number(verified.amount || 0) / 100;
-        if (!userId || !amount) {
-          console.warn("dedicated_nuban deposit unmatched", { customerCode, receiverAccount, amount });
-          await markProcessed("no matching virtual account");
+        if (!amount) {
+          await markProcessed("zero amount");
           return new Response("OK", { status: 200 });
         }
 
         const { data: credit, error: cErr } = await admin.rpc("credit_wallet_safe", {
-          p_user_id: userId, p_amount: amount, p_reference: reference,
+          p_user_id: vaUserId, p_amount: amount, p_reference: reference,
         });
         if (cErr) throw cErr;
 
         await admin.from("funding_logs").upsert({
-          user_id: userId, amount, reference,
+          user_id: vaUserId, amount, reference,
           transaction_id: String(verified.id ?? ""),
-          payment_channel: channel,
+          payment_channel: channel || "dedicated_nuban",
           bank: verified?.authorization?.sender_bank || verified?.authorization?.bank || null,
           status: "success", paid_at: paidAt, metadata: verified,
         }, { onConflict: "reference" });
@@ -91,13 +94,12 @@ Deno.serve(async (req) => {
         return new Response("OK", { status: 200 });
       }
 
-      // Checkout funding (hosted Paystack page)
-      const { data: session } = await admin.from("payment_sessions")
-        .select("*").eq("reference", reference).maybeSingle();
       if (!session) {
-        await markProcessed("no payment session");
+        console.warn("charge.success unmatched", { channel, customerCode, receiverAccount });
+        await markProcessed("no payment session or virtual account match");
         return new Response("OK", { status: 200 });
       }
+
       if (session.status === "completed") {
         await markProcessed();
         return new Response("OK", { status: 200 });
