@@ -19,12 +19,10 @@ const networks = [
   { id: "4", name: "9mobile", color: "bg-foreground text-white" },
 ];
 
-const PROVIDERS = [
-  { key: "cheapdatahub", label: "Provider 1" },
-  { key: "elrufaidatalink", label: "Provider 2" },
-] as const;
+const DEFAULT_PROVIDER = "cheapdatahub";
 
-type ProviderKey = typeof PROVIDERS[number]["key"] | "";
+type ProviderKey = "cheapdatahub";
+
 
 interface DataBundle {
   id: string;
