@@ -185,32 +185,11 @@ export default function DataPage() {
             </div>
           </div>
 
-          {/* 3. Provider dropdown */}
-          <div>
-            <p className="label-eyebrow mb-2">Select Provider</p>
-            <Select value={providerKey} onValueChange={(v) => setProviderKey(v as ProviderKey)}>
-              <SelectTrigger className="h-14 rounded-2xl bg-muted/60 border-transparent text-base">
-                <SelectValue placeholder="Choose a provider" />
-              </SelectTrigger>
-              <SelectContent>
-                {PROVIDERS.map((p) => (
-                  <SelectItem key={p.key} value={p.key}>
-                    <span className="font-semibold">{p.label}</span>
-
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* 4. Bundle */}
+          {/* 3. Bundle */}
           <div>
             <p className="label-eyebrow mb-2">Choose Bundle</p>
-            {!providerKey ? (
-              <div className="rounded-2xl bg-muted/60 p-6 text-center text-sm text-muted-foreground">
-                Select a provider to view bundles
-              </div>
-            ) : !network ? (
+            {!network ? (
+
               <div className="rounded-2xl bg-muted/60 p-6 text-center text-sm text-muted-foreground">
                 Pick a network first
               </div>
