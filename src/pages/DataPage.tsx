@@ -42,7 +42,7 @@ export default function DataPage() {
   const [bundlesLoading, setBundlesLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
-  const [providerKey, setProviderKey] = useState<ProviderKey>("");
+  const providerKey: ProviderKey = DEFAULT_PROVIDER;
   const [bundleError, setBundleError] = useState("");
   const [autoDetected, setAutoDetected] = useState(false);
   const { data: wallet } = useWallet();
