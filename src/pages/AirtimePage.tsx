@@ -28,7 +28,7 @@ export default function AirtimePage() {
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
-  const [apiProvider, setApiProvider] = useState<ApiProviderKey>("cheapdatahub");
+  const apiProvider = API_PROVIDER;
   const [autoDetected, setAutoDetected] = useState(false);
   const { data: wallet } = useWallet();
   const queryClient = useQueryClient();
