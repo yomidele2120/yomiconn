@@ -17,11 +17,8 @@ const providers = [
   { id: "4", name: "9mobile", color: "bg-foreground text-white" },
 ];
 
-const API_PROVIDERS = [
-  { key: "cheapdatahub", label: "Provider 1" },
-  { key: "elrufaidatalink", label: "Provider 2" },
-] as const;
-type ApiProviderKey = typeof API_PROVIDERS[number]["key"];
+const API_PROVIDER = "cheapdatahub";
+
 
 
 export default function AirtimePage() {
@@ -31,7 +28,7 @@ export default function AirtimePage() {
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
-  const [apiProvider, setApiProvider] = useState<ApiProviderKey>("cheapdatahub");
+  const apiProvider = API_PROVIDER;
   const [autoDetected, setAutoDetected] = useState(false);
   const { data: wallet } = useWallet();
   const queryClient = useQueryClient();
@@ -104,24 +101,8 @@ export default function AirtimePage() {
         </div>
 
         <div className="bg-card rounded-3xl p-5 shadow-card space-y-5">
-          <div>
-            <p className="label-eyebrow mb-3">Choose Provider</p>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-muted/60 rounded-2xl">
-              {API_PROVIDERS.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => setApiProvider(p.key)}
-                  className={`h-14 rounded-xl flex flex-col items-center justify-center text-sm font-semibold transition ${
-                    apiProvider === p.key ? "bg-card shadow-premium text-primary" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <span>{p.label}</span>
-                </button>
+          <div className="hidden" />
 
-              ))}
-            </div>
-          </div>
 
           <div>
             <div className="flex items-center justify-between mb-3">

@@ -8,7 +8,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useWallet } from "@/hooks/useWallet";
 import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import TransactionPinDialog from "@/components/TransactionPinDialog";
 import { detectNetwork } from "@/lib/networkDetect";
 
@@ -19,12 +18,10 @@ const networks = [
   { id: "4", name: "9mobile", color: "bg-foreground text-white" },
 ];
 
-const PROVIDERS = [
-  { key: "cheapdatahub", label: "Provider 1" },
-  { key: "elrufaidatalink", label: "Provider 2" },
-] as const;
+const DEFAULT_PROVIDER = "cheapdatahub";
 
-type ProviderKey = typeof PROVIDERS[number]["key"] | "";
+type ProviderKey = "cheapdatahub";
+
 
 interface DataBundle {
   id: string;
@@ -44,7 +41,7 @@ export default function DataPage() {
   const [bundlesLoading, setBundlesLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
-  const [providerKey, setProviderKey] = useState<ProviderKey>("");
+  const providerKey: ProviderKey = DEFAULT_PROVIDER;
   const [bundleError, setBundleError] = useState("");
   const [autoDetected, setAutoDetected] = useState(false);
   const { data: wallet } = useWallet();
@@ -187,32 +184,11 @@ export default function DataPage() {
             </div>
           </div>
 
-          {/* 3. Provider dropdown */}
-          <div>
-            <p className="label-eyebrow mb-2">Select Provider</p>
-            <Select value={providerKey} onValueChange={(v) => setProviderKey(v as ProviderKey)}>
-              <SelectTrigger className="h-14 rounded-2xl bg-muted/60 border-transparent text-base">
-                <SelectValue placeholder="Choose a provider" />
-              </SelectTrigger>
-              <SelectContent>
-                {PROVIDERS.map((p) => (
-                  <SelectItem key={p.key} value={p.key}>
-                    <span className="font-semibold">{p.label}</span>
-
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* 4. Bundle */}
+          {/* 3. Bundle */}
           <div>
             <p className="label-eyebrow mb-2">Choose Bundle</p>
-            {!providerKey ? (
-              <div className="rounded-2xl bg-muted/60 p-6 text-center text-sm text-muted-foreground">
-                Select a provider to view bundles
-              </div>
-            ) : !network ? (
+            {!network ? (
+
               <div className="rounded-2xl bg-muted/60 p-6 text-center text-sm text-muted-foreground">
                 Pick a network first
               </div>
