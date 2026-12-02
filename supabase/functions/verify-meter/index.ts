@@ -1,124 +1,76 @@
+// Verifies an electricity meter OR a cable smartcard/IUC with CheapDataHub (no wallet debit).
+// Body (meter):     { disco, meter_no, meter_type }
+// Body (smartcard): { type: "cable", plan_id, smartcard_no }
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { cdhDiscoId, cdhRequest } from "../_shared/cheapdatahub.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
-const CDH_BASE_URL = 'https://www.cheapdatahub.ng/api/v1/resellers';
-
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
-  }
+  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
-    const CDH_API_KEY = Deno.env.get('CHEAPDATAHUB_API_KEY');
-    if (!CDH_API_KEY) throw new Error('API key not configured');
-
     const authHeader = req.headers.get('Authorization');
-    if (!authHeader) throw new Error('Authorization required');
-
-    const supabaseUser = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    const { data: { user }, error: authError } = await supabaseUser.auth.getUser();
-    if (authError || !user) throw new Error('Unauthorized');
-
-    const { disco, meter_no, meter_type } = await req.json();
-
-    if (!disco || !meter_no || !meter_type) {
-      throw new Error('Missing required fields: disco, meter_no, meter_type');
-    }
-
-    // Try CheapDataHub meter verification endpoint
-    const verifyResponse = await fetch(`${CDH_BASE_URL}/electricity/verify/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${CDH_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ disco, meter_no, meter_type }),
+    if (!authHeader) return json({ error: 'Authorization required' }, 401);
+    const userClient = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: authHeader } },
     });
+    const { data: { user } } = await userClient.auth.getUser();
+    if (!user) return json({ error: 'Unauthorized' }, 401);
 
-    const responseText = await verifyResponse.text();
-    let responseData;
-    try {
-      responseData = JSON.parse(responseText);
-    } catch {
-      // If API returns HTML or non-JSON, the verify endpoint may not exist
-      // Return a simulated verification with the meter details
-      console.log('Verification endpoint returned non-JSON, using fallback');
-      responseData = null;
+    const body = await req.json().catch(() => ({}));
+
+    // ── Cable smartcard / IUC ──
+    if (body.type === 'cable') {
+      const card = String(body.smartcard_no ?? '').replace(/\s/g, '');
+      const planId = Number(body.plan_id);
+      if (!card || !planId) return json({ error: 'Select a plan and enter your smartcard / IUC number' }, 400);
+      const { res, data } = await cdhRequest('POST', '/cable/validate/', { plan_id: planId, smart_card_number: card });
+      return answer(res.status, data, { smartcard_no: card });
     }
 
-    if (responseData && verifyResponse.ok) {
-      // API verification succeeded
-      return new Response(JSON.stringify({
-        verified: true,
-        customer_name: responseData.customer_name || responseData.name || responseData.customerName || 'Verified Customer',
-        meter_no: meter_no,
-        meter_type: meter_type,
-        disco: disco,
-        address: responseData.address || responseData.customer_address || null,
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
+    // ── Electricity meter ──
+    const { disco, meter_no, meter_type } = body;
+    const discoId = cdhDiscoId(disco);
+    const meter = String(meter_no ?? '').replace(/\s/g, '');
+    if (!discoId) return json({ error: 'Select a supported electricity company' }, 400);
+    if (!meter) return json({ error: 'Enter your meter number' }, 400);
+    const type = String(meter_type || 'prepaid').toLowerCase() === 'postpaid' ? 'postpaid' : 'prepaid';
 
-    // If verify endpoint doesn't exist or fails, try alternate URL patterns
-    const altResponse = await fetch(`${CDH_BASE_URL}/electricity/validate/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${CDH_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ disco, meter_no, meter_type }),
+    const { res, data } = await cdhRequest('POST', '/electricity/validate/', {
+      disco_id: discoId, meter_type: type, meter_number: meter,
     });
-
-    const altText = await altResponse.text();
-    let altData;
-    try {
-      altData = JSON.parse(altText);
-    } catch {
-      altData = null;
-    }
-
-    if (altData && altResponse.ok) {
-      return new Response(JSON.stringify({
-        verified: true,
-        customer_name: altData.customer_name || altData.name || altData.customerName || 'Verified Customer',
-        meter_no: meter_no,
-        meter_type: meter_type,
-        disco: disco,
-        address: altData.address || altData.customer_address || null,
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Fallback: Accept the meter number but mark as unverified
-    // This allows the purchase to proceed even if verify endpoint isn't available
-    return new Response(JSON.stringify({
-      verified: false,
-      customer_name: null,
-      meter_no: meter_no,
-      meter_type: meter_type,
-      disco: disco,
-      message: 'Meter verification not available. Please confirm your meter number is correct.',
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-
+    return answer(res.status, data, { meter_no: meter, meter_type: type, disco });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    return new Response(JSON.stringify({ error: message }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    console.error('[VERIFY] error', message);
+    return json({ verified: false, unavailable: true, message: 'Verification is temporarily unavailable. Please double-check the number.' });
   }
 });
+
+function answer(status: number, data: any, extra: Record<string, unknown>) {
+  const ok = status >= 200 && status < 300 && String(data?.status).toLowerCase() === 'true';
+  if (ok) {
+    return json({
+      verified: true,
+      customer_name: data?.data?.name || data?.data?.customer_name || 'Verified customer',
+      address: data?.data?.address || null,
+      ...extra,
+    });
+  }
+  if (status === 400) {
+    // Number is wrong → block the purchase
+    return json({ error: data?.message || 'Customer details could not be validated. Check the number.' }, 400);
+  }
+  // 502 / provider outage → let the user continue with a warning (per CheapDataHub docs)
+  console.warn('[VERIFY] provider unavailable', status, JSON.stringify(data).slice(0, 200));
+  return json({ verified: false, unavailable: true, message: 'Verification is temporarily unavailable. Please double-check the number.', ...extra });
+}
+
+function json(body: Record<string, any>, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+}

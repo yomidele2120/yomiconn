@@ -17,7 +17,6 @@ const discos = [
   { id: "ikeja-electric", name: "Ikeja Electric" },
   { id: "eko-electric", name: "Eko Electric" },
   { id: "abuja-electric", name: "Abuja Electric" },
-  { id: "kano-electric", name: "Kano Electric" },
   { id: "enugu-electric", name: "Enugu Electric" },
   { id: "ibadan-electric", name: "Ibadan Electric" },
   { id: "port-harcourt-electric", name: "Port Harcourt Electric" },
@@ -99,7 +98,10 @@ export default function ElectricityPage() {
         body: { disco, meter_no: meterNo, meter_type: meterType },
       });
 
-      if (error) throw error;
+      if (error) {
+        const errBody = typeof error === 'object' && 'context' in error ? await (error as any).context?.json?.().catch(() => null) : null;
+        throw new Error(errBody?.error || "Could not verify this meter. Check the number and try again.");
+      }
 
       if (data.error) throw new Error(data.error);
 
@@ -150,12 +152,12 @@ export default function ElectricityPage() {
       }
       if (data?.error || !data?.success) throw new Error(data?.error || "Purchase failed");
 
-      const token = data?.data?.token || data?.data?.electricity_token || null;
+      const token = data?.token || data?.data?.data?.token || data?.data?.token || null;
 
       toast.success(
         token
-          ? `Purchase successful! Token: ${token}`
-          : "Electricity purchase successful!",
+          ? `Purchase successful! Token: ${token}${data?.units ? ` (${data.units} units)` : ""}`
+          : data?.pending ? "Payment received — your token is processing and will appear in Transactions." : "Electricity purchase successful!",
         { duration: 10000 }
       );
 

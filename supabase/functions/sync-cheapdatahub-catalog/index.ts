@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
 const CDH_BASE = 'https://www.cheapdatahub.ng/api';
@@ -62,7 +62,7 @@ async function fetchDataPlans(): Promise<SyncedPlan[]> {
         network_id: netId,
         provider_source: 'cheapdatahub',
         provider_plan_id: String(b.id),
-        name: `${b.size} ${b.plan_type?.name || ''} (${b.duration} days)`.trim(),
+        name: `${b.size} ${b.plan_type?.name || ''} (${/day/i.test(String(b.duration)) ? b.duration : `${b.duration} Days`})`.replace(/\s+/g, ' ').trim(),
         size_mb: sizeMB || null,
         provider_cost: Number(b.price) || 0,
         default_profit: defaultProfitForData(sizeMB),
@@ -108,6 +108,21 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
+
+    // Only admins (or the service role, e.g. a scheduled job) may sync the catalog
+    const authHeader = req.headers.get('Authorization') || '';
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    if (authHeader !== `Bearer ${serviceKey}`) {
+      const { data: { user } } = await admin.auth.getUser(authHeader.replace(/^Bearer\s+/i, ''));
+      const { data: isAdmin } = user
+        ? await admin.rpc('has_role', { _user_id: user.id, _role: 'admin' })
+        : { data: false };
+      if (!isAdmin) {
+        return new Response(JSON.stringify({ error: 'Admins only' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     const [dataPlans, cablePlans] = await Promise.all([fetchDataPlans(), fetchCablePlans()]);
     const allPlans = [...dataPlans, ...cablePlans];
