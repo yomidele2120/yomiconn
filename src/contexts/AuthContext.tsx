@@ -145,8 +145,12 @@ export function useAuth() {
 export function friendlyAuthError(err: unknown): string {
   const raw = (err as { message?: string })?.message || String(err || "");
   const m = raw.toLowerCase();
-  if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed") || m.includes("fetch"))
-    return "Can't reach the server. Check your internet connection and try again.";
+  if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed")) {
+    let host = "unknown";
+    try { host = new URL(import.meta.env.VITE_SUPABASE_URL).host; } catch { /* missing/invalid URL */ }
+    console.error("[auth] network error reaching", import.meta.env.VITE_SUPABASE_URL, err);
+    return `Can't reach the server (${host}). If your internet works, this server address is wrong or offline.`;
+  }
   if (m.includes("invalid login credentials")) return "Wrong email or password.";
   if (m.includes("email not confirmed")) return "Please confirm your email first — check your inbox (and spam) for the link.";
   if (m.includes("already registered") || m.includes("already been registered") || m.includes("already exists"))
