@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, friendlyAuthError } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,14 +30,14 @@ export default function AdminLoginPage() {
         .eq("role", "admin")
         .maybeSingle();
       if (!roleRow) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
         toast.error("Access denied. This account is not an administrator.");
         return;
       }
       toast.success("Welcome, admin");
       navigate("/admin");
-    } catch (err: any) {
-      toast.error(err.message || "Sign-in failed");
+    } catch (err) {
+      toast.error(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }

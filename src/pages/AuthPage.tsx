@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, friendlyAuthError } from "@/contexts/AuthContext";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -15,29 +15,60 @@ export default function AuthPage() {
   const [phone, setPhone] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resetPassword, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+
+  // Already signed in? Go straight to the dashboard.
+  useEffect(() => {
+    if (!authLoading && user) navigate("/dashboard", { replace: true });
+  }, [authLoading, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    if (!isLogin) {
+      if (!fullName.trim()) { toast.error("Enter your full name"); return; }
+      if (password !== confirm) { toast.error("Passwords do not match"); return; }
+    }
     setLoading(true);
     try {
       if (isLogin) {
         await signIn(email, password);
         toast.success("Welcome back!");
-        navigate("/dashboard");
+        navigate("/dashboard", { replace: true });
       } else {
-        if (!fullName.trim()) { toast.error("Enter your full name"); return; }
-        if (password !== confirm) { toast.error("Passwords do not match"); return; }
-        await signUp(email, password, fullName);
-        toast.success("Account created!");
-        navigate("/dashboard");
+        const digits = phone.replace(/\D/g, "").replace(/^0/, "");
+        const signedIn = await signUp(email, password, fullName, digits ? `+234${digits}` : undefined);
+        if (signedIn) {
+          toast.success("Account created!");
+          navigate("/dashboard", { replace: true });
+        } else {
+          toast.success("Account created! Check your email to confirm it, then sign in.");
+          setIsLogin(true);
+          setPassword("");
+          setConfirm("");
+        }
       }
-    } catch (err: any) {
-      const m = err.message || "Something went wrong";
-      if (m.includes("already")) toast.error("This email is already registered. Please sign in.");
-      else toast.error(m);
-    } finally { setLoading(false); }
+    } catch (err) {
+      const msg = friendlyAuthError(err);
+      if (msg.startsWith("This email is already registered")) setIsLogin(true);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgot = async () => {
+    if (!email.trim()) { toast.error("Type your email above first, then tap Forgot Password."); return; }
+    setLoading(true);
+    try {
+      await resetPassword(email);
+      toast.success("Password reset link sent. Check your email (and spam).");
+    } catch (err) {
+      toast.error(friendlyAuthError(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -104,7 +135,7 @@ export default function AuthPage() {
 
             {isLogin && (
               <div className="flex justify-end">
-                <button type="button" className="text-primary text-sm font-medium hover:underline">
+                <button type="button" onClick={handleForgot} disabled={loading} className="text-primary text-sm font-medium hover:underline disabled:opacity-60">
                   Forgot Password?
                 </button>
               </div>
@@ -125,7 +156,7 @@ export default function AuthPage() {
 
           <p className="text-center text-sm text-muted-foreground">
             {isLogin ? "Don't have an account? " : "Already have an account? "}
-            <button onClick={() => setIsLogin(!isLogin)} className="text-primary font-semibold hover:underline">
+            <button type="button" onClick={() => setIsLogin(!isLogin)} className="text-primary font-semibold hover:underline">
               {isLogin ? "Register" : "Sign In"}
             </button>
           </p>
