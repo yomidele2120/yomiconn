@@ -14,6 +14,9 @@ interface AuthContextType {
   updatePassword: (password: string) => Promise<void>;
 }
 
+/** Public site address used in auth emails (sign-up confirmation, password reset). */
+export const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://www.yomiconnect.site").replace(/\/+$/, "");
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /** Remove any saved Supabase session from this browser (fixes "stuck" logins caused by a broken old token). */
@@ -82,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       options: {
         data: { full_name: fullName.trim(), ...(phone ? { phone } : {}) },
-        emailRedirectTo: `${window.location.origin}/auth`,
+        emailRedirectTo: `${SITE_URL}/auth`,
       },
     });
     if (error) throw error;
@@ -114,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${SITE_URL}/reset-password`,
     });
     if (error) throw error;
   };
