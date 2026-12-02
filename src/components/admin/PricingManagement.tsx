@@ -73,7 +73,10 @@ export default function PricingManagement() {
     setSyncing(true);
     try {
       const { data, error } = await supabase.functions.invoke("sync-cheapdatahub-catalog", { body: {} });
-      if (error) throw error;
+      if (error) {
+        const body = typeof error === "object" && "context" in error ? await (error as any).context?.json?.().catch(() => null) : null;
+        throw new Error(body?.error || error.message || "Sync failed");
+      }
       if (!data?.success) throw new Error(data?.error || "Sync failed");
       toast.success(`Synced ${data.total} plans (${data.inserted} new, ${data.updated} updated, ${data.disabled} disabled)`);
       qc.invalidateQueries({ queryKey: ["admin-provider-plans"] });

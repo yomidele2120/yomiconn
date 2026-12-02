@@ -45,12 +45,24 @@ interface SyncedPlan {
   provider_cost: number;
   default_profit: number;
   metadata: Record<string, any>;
+  unavailable?: boolean;
+}
+
+
+async function fetchCatalog(path: string): Promise<any> {
+  const res = await fetch(`${CDH_BASE}${path}`, {
+    headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 (YomiConnect catalog sync)' },
+  });
+  const text = await res.text();
+  let data: any;
+  try { data = JSON.parse(text); }
+  catch { throw new Error(`CheapDataHub ${path} returned non-JSON (HTTP ${res.status}) — they may be blocking server requests`); }
+  if (String(data?.status) !== 'true') throw new Error(`CheapDataHub ${path} failed: ${data?.message || 'HTTP ' + res.status}`);
+  return data;
 }
 
 async function fetchDataPlans(): Promise<SyncedPlan[]> {
-  const res = await fetch(`${CDH_BASE}/bundles_list/?format=json`);
-  const data = await res.json();
-  if (data.status !== 'true') return [];
+  const data = await fetchCatalog('/bundles_list/?format=json');
 
   const out: SyncedPlan[] = [];
   for (const [netId, netKey] of Object.entries(DATA_NETWORKS)) {
@@ -65,6 +77,8 @@ async function fetchDataPlans(): Promise<SyncedPlan[]> {
         name: `${b.size} ${b.plan_type?.name || ''} (${/day/i.test(String(b.duration)) ? b.duration : `${b.duration} Days`})`.replace(/\s+/g, ' ').trim(),
         size_mb: sizeMB || null,
         provider_cost: Number(b.price) || 0,
+        // CheapDataHub prefixes plans it can't sell with "(Unavailable)"
+        unavailable: /unavailable/i.test(String(b.size || '')),
         default_profit: defaultProfitForData(sizeMB),
         metadata: { duration: b.duration, plan_type: b.plan_type?.name, raw_size: b.size },
       });
@@ -74,9 +88,7 @@ async function fetchDataPlans(): Promise<SyncedPlan[]> {
 }
 
 async function fetchCablePlans(): Promise<SyncedPlan[]> {
-  const res = await fetch(`${CDH_BASE}/cable_list/?format=json`);
-  const data = await res.json();
-  if (data.status !== 'true') return [];
+  const data = await fetchCatalog('/cable_list/?format=json');
 
   const out: SyncedPlan[] = [];
   for (const provider of CABLE_PROVIDERS) {
@@ -133,13 +145,14 @@ serve(async (req) => {
 
     for (const p of allPlans) {
       // Upsert preserving existing profit_amount / profit_percent
-      const { data: existing } = await admin
+      const { data: existing, error: findErr } = await admin
         .from('provider_plans')
         .select('id, profit_amount, profit_percent')
         .eq('service_type', p.service_type)
         .eq('provider_source', p.provider_source)
         .eq('provider_plan_id', p.provider_plan_id)
         .maybeSingle();
+      if (findErr) throw new Error(`Database error: ${findErr.message}`);
 
       if (existing) {
         await admin
@@ -149,7 +162,7 @@ serve(async (req) => {
             network_id: p.network_id,
             size_mb: p.size_mb,
             provider_cost: p.provider_cost,
-            is_active: true,
+            is_active: !p.unavailable,
             last_synced_at: now,
             metadata: p.metadata,
             // profit_amount / profit_percent preserved
@@ -157,7 +170,7 @@ serve(async (req) => {
           .eq('id', existing.id);
         updated++;
       } else {
-        await admin.from('provider_plans').insert({
+        const { error: insErr } = await admin.from('provider_plans').insert({
           service_type: p.service_type,
           network_id: p.network_id,
           provider_source: p.provider_source,
@@ -167,10 +180,11 @@ serve(async (req) => {
           provider_cost: p.provider_cost,
           profit_amount: p.default_profit,
           profit_percent: 0,
-          is_active: true,
+          is_active: !p.unavailable,
           last_synced_at: now,
           metadata: p.metadata,
         });
+        if (insErr) throw new Error(`Could not save plan ${p.provider_plan_id}: ${insErr.message}`);
         inserted++;
       }
     }
